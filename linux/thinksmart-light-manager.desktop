@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=ThinkSmart 灯带管理
+Comment=管理 ThinkSmart Hub 11H0 顶部小灯与底部灯环
+Exec=thinksmart-light-manager
+Icon=thinksmart-light-manager
+Terminal=false
+Categories=Utility;
+StartupWMClass=Thinksmart-light-manager

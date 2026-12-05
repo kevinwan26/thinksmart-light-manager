@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ThinkSmart 灯带管理</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; background: #f4f6f9; color: #15233b; font: 16px system-ui, sans-serif }
+main { max-width: 650px; margin: auto; padding: 16px }
+header, .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap }
+h1 { margin: 0; font-size: 22px }
+h2 { margin: 0 0 6px; font-size: 17px }
+section { background: white; border: 1px solid #d9e1ed; border-radius: 12px; padding: 12px; margin-top: 10px }
+p { margin: 4px 0 8px; color: #4b5c72; overflow-wrap: anywhere }
+button, select { min-height: 44px; border: 1px solid #a2b4d2; border-radius: 8px; padding: 6px 10px;
+  color: #15233b; background: #edf2fa; font: inherit }
+button.primary { background: #124bb8; color: white }
+button:disabled, select:disabled { opacity: .65 }
+</style>
+<main>
+<header><h1>ThinkSmart 灯带管理</h1><button class="primary" id="both">全部关闭</button></header>
+<section class="row"><div><h2 id="status">连接 Ubuntu…</h2><p id="detail"></p></div>
+  <div><button id="refresh">刷新</button> <button id="reset">复位</button></div></section>
+<section class="row"><div><h2>顶部小灯</h2><p id="topHint"></p></div><button id="top">关闭顶部</button></section>
+<section class="row"><div><h2>底部灯环</h2><p id="ringHint"></p></div><button id="ring">关闭底部</button></section>
+<section><h2>音乐与律动</h2><div class="row">
+  <div><select id="source" aria-label="声源"><option value="playback">系统播放</option><option value="mic">麦克风</option><option value="mixed">播放与麦克风</option></select>
+  <select id="effect" aria-label="灯效"><option value="meter">电平格数</option><option value="sweep">循环扫亮</option></select></div>
+  <button class="primary" id="audio">启动联动</button></div><p id="audioHint"></p></section>
+<section aria-live="polite"><h2 id="activity">等待连接</h2><p id="result"></p></section>
+</main>
+<script>
+"use strict";
+const token = location.hash.slice(1);
+if (token) history.replaceState(null, "", "/");
+const find = (id) => document.getElementById(id);
+const buttons = ["top", "ring", "both", "reset", "audio", "refresh"];
+let busy = false;
+const pending = [];
+function disable() {
+  for (const name of [...buttons, "source", "effect"]) find(name).disabled = true;
+}
+async function request(action) {
+  if (busy) {
+    if (action) pending.push(action);
+    return;
+  }
+  busy = true;
+  try {
+    const response = await fetch("/api/" + (action || "status"), {
+      method: action ? "POST" : "GET",
+      headers: { Authorization: "Bearer " + token },
+      signal: AbortSignal.timeout(3500)
+    });
+    if (!response.ok) throw Error(response.status === 401 ? "配对码已失效，请返回重新连接。" : "连接暂不可用。");
+    const state = await response.json();
+    for (const [id, value] of Object.entries(state.text)) find(id).textContent = value;
+    for (const [id, enabled] of Object.entries(state.enabled)) find(id).disabled = !enabled;
+    find("source").value = state.source;
+    find("effect").value = state.effect;
+  } catch (error) {
+    pending.length = 0;
+    disable();
+    find("status").textContent = "Ubuntu 连接不可用";
+    find("detail").textContent = error.message;
+  } finally {
+    busy = false;
+    if (pending.length) request(pending.shift());
+  }
+}
+disable();
+for (const name of buttons) find(name).onclick = () => request(name);
+for (const name of ["source", "effect"]) find(name).onchange = (event) => request(event.target.value);
+request();
+setInterval(() => request(), 1000);
+</script>
+</html>

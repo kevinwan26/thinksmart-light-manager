@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+base_dir=$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")" && pwd)
+if ! /usr/bin/python3 -I -c 'import tkinter' >/dev/null 2>&1; then
+    message='ThinkSmart 灯带管理需要 Ubuntu 的 python3-tk。安装后重新打开。'
+    if command -v zenity >/dev/null 2>&1 && [ -n "${DISPLAY:-${WAYLAND_DISPLAY:-}}" ]; then
+        zenity --error --title='ThinkSmart 灯带管理' --text="$message"
+    else
+        printf '%s\n' "$message" >&2
+    fi
+    exit 1
+fi
+exec /usr/bin/python3 -I -B "$base_dir/app/start.py" "$@"

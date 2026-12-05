@@ -1,0 +1,70 @@
+#!/usr/bin/python3 -I
+"""Install this extracted Ubuntu package for the current desktop user."""
+
+import argparse
+import os
+from pathlib import Path
+import shutil
+import tempfile
+
+DESKTOP = "thinksmart-light-manager.desktop"
+APP = "thinksmart-light-manager"
+HERE = Path(__file__).resolve().parent
+
+
+def write_file(path, data, mode=0o644):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as target:
+        temporary = Path(target.name)
+        try:
+            target.write(data)
+            target.close()
+            temporary.chmod(mode)
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def desktop_string(value):
+    return value.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+
+
+def exec_value(path):
+    quoted = str(path).replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$").replace("`", "\\`")
+    return desktop_string('"' + quoted.replace("%", "%%") + '"')
+
+
+def main():
+    parser = argparse.ArgumentParser(description="安装 ThinkSmart 灯带管理到当前用户的应用菜单")
+    parser.add_argument("--remove", action="store_true", help="删除用户级桌面入口与应用文件")
+    args = parser.parse_args()
+    if os.geteuid() == 0:
+        parser.error("请以桌面用户身份运行。")
+    data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+    if not data.is_absolute():
+        data = Path.home() / ".local/share"
+    app = data / APP
+    entry = data / "applications" / DESKTOP
+    if args.remove:
+        entry.unlink(missing_ok=True)
+        if app.exists():
+            shutil.rmtree(app)
+        print("已移除用户级桌面入口与应用文件。")
+        return
+    if HERE == app:
+        parser.error("请从解压后的发布包运行。")
+    entry.parent.mkdir(parents=True, exist_ok=True)
+    (app / "app").mkdir(parents=True, exist_ok=True)
+    for asset in (HERE / "app").iterdir():
+        if asset.is_file():
+            write_file(app / "app" / asset.name, asset.read_bytes())
+    write_file(app / APP, (HERE / APP).read_bytes(), 0o755)
+    text = (HERE / DESKTOP).read_text(encoding="utf-8")
+    text = text.replace(f"Exec={APP}", f"Exec={exec_value(app / APP)}")
+    text = text.replace(f"Icon={APP}", f"Icon={desktop_string(str(app / 'app/logo.png'))}")
+    write_file(entry, text.encode("utf-8"))
+    print(f"已安装 {entry}")
+    print(f"打开小窗：gtk-launch {DESKTOP}")
+
+
+if __name__ == "__main__":
+    main()
